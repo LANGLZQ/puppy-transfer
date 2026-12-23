@@ -21,7 +21,7 @@ class TestHelpers(unittest.TestCase):
         self.assertNotIn("/", sanitize_filename("a/b.txt"))
 
     def test_unique_path_no_overwrite(self):
-        with tempfile.TemporaryDirectory() as td:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
             d = Path(td)
             (d / "a.txt").write_text("x")
             self.assertEqual(unique_path(d, "a.txt").name, "a (1).txt")
@@ -29,7 +29,7 @@ class TestHelpers(unittest.TestCase):
 
 class TestTransfer(unittest.TestCase):
     def setUp(self):
-        self.td = tempfile.TemporaryDirectory()
+        self.td = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.dir = Path(self.td.name)
         self.save = self.dir / "recv"
         self.history = History(self.dir / "history.json")
@@ -110,7 +110,7 @@ class TestTransfer(unittest.TestCase):
 
 class TestWebShare(unittest.TestCase):
     def setUp(self):
-        self.td = tempfile.TemporaryDirectory()
+        self.td = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.dir = Path(self.td.name)
         self.web = WebShare(self.dir / "recv", port=0, pin="1234")
         self.port = self.web.start()
@@ -168,7 +168,7 @@ if __name__ == "__main__":
 class TestFolderAndScan(unittest.TestCase):
     def test_send_folder_zipped(self):
         from transfercore.core import send_path
-        with tempfile.TemporaryDirectory() as td:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
             d = Path(td)
             folder = d / "资料"
             (folder / "子目录").mkdir(parents=True)
@@ -189,7 +189,7 @@ class TestFolderAndScan(unittest.TestCase):
 
     def test_subnet_scan_finds_receiver(self):
         from transfercore.core import discover_subnet
-        with tempfile.TemporaryDirectory() as td:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
             receiver = Receiver(Path(td), name="扫描目标", port=0,
                                 auto_receive=True)
             port = receiver.start()
@@ -214,7 +214,7 @@ class TestSecureAndQr(unittest.TestCase):
     def test_identity_persist_and_fingerprint(self):
         from transfercore.secure import (avatar_of, fingerprint_of,
                                          load_or_create_identity)
-        with tempfile.TemporaryDirectory() as td:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
             path = Path(td) / "identity.json"
             a = load_or_create_identity(path)
             b = load_or_create_identity(path)
@@ -256,7 +256,7 @@ class TestSecureAndQr(unittest.TestCase):
 
 class TestV11Features(unittest.TestCase):
     def setUp(self):
-        self.td = tempfile.TemporaryDirectory()
+        self.td = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.dir = Path(self.td.name)
         self.save = self.dir / "recv"
         from transfercore.secure import Identity
@@ -371,7 +371,7 @@ class TestV11Features(unittest.TestCase):
 
     def test_settings_and_speed_meter(self):
         from transfercore.core import Settings, SpeedMeter, format_eta
-        with tempfile.TemporaryDirectory() as td:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
             path = Path(td) / "settings.json"
             st = Settings(path)
             st.set("nickname", "小狗电脑")
@@ -414,7 +414,7 @@ class TestV11Features(unittest.TestCase):
 
 class TestV12Features(unittest.TestCase):
     def setUp(self):
-        self.td = tempfile.TemporaryDirectory()
+        self.td = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.dir = Path(self.td.name)
         self.save = self.dir / "recv"
         from transfercore.secure import Identity
@@ -512,7 +512,7 @@ class TestV12Features(unittest.TestCase):
 
     def test_settings_favorites_recent(self):
         from transfercore.core import Settings
-        with tempfile.TemporaryDirectory() as td:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
             st = Settings(Path(td) / "s.json")
             self.assertTrue(st.toggle_favorite("abcd1234", "我的电脑", "🦊"))
             self.assertTrue(st.is_favorite("abcd1234"))
@@ -589,7 +589,7 @@ class TestV12Features(unittest.TestCase):
 
 class TestV13Features(unittest.TestCase):
     def setUp(self):
-        self.td = tempfile.TemporaryDirectory()
+        self.td = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.dir = Path(self.td.name)
         self.save = self.dir / "recv"
         self.history = History(self.dir / "history.json")
