@@ -755,3 +755,31 @@ class TestV13Features(unittest.TestCase):
         self.assertTrue(notify_desktop(
             "标题", "内容", runner=lambda t, b: seen.append((t, b))))
         self.assertEqual(seen, [("标题", "内容")])
+
+class TestV14(unittest.TestCase):
+    def test_sanitize_remote_text(self):
+        from transfercore.core import sanitize_remote_text
+        self.assertEqual(sanitize_remote_text("\x1b[31m红\x1b[0m\x07字"), "红字")
+        self.assertNotIn("\u202e", sanitize_remote_text("a\u202eb"))
+        self.assertIn("\n", sanitize_remote_text("a\nb"))
+    def test_short_code_and_resolve(self):
+        from transfercore.core import Device, device_short_code, resolve_host
+        d = Device(name="书房电脑", ip="192.168.1.9", port=53319, fingerprint="abc123")
+        self.assertRegex(d.short_code, r"^#\d{4}$")
+        self.assertEqual(device_short_code("abc123"), d.short_code)
+        self.assertEqual(resolve_host(d.short_code, [d]), "192.168.1.9")
+        self.assertEqual(resolve_host("书房", [d]), "192.168.1.9")
+        self.assertEqual(resolve_host("10.0.0.2", []), "10.0.0.2")
+        with self.assertRaises(ValueError): resolve_host("#0000", [d])
+    def test_connection_limiter(self):
+        from transfercore.core import ConnectionLimiter
+        lim = ConnectionLimiter(max_concurrent=2, max_per_window=3, window=60)
+        self.assertTrue(lim.acquire("1.1.1.1", now=100)); self.assertTrue(lim.acquire("1.1.1.1", now=101))
+        self.assertFalse(lim.acquire("1.1.1.1", now=102))
+        lim.release("1.1.1.1"); self.assertTrue(lim.acquire("1.1.1.1", now=103))
+        lim.release("1.1.1.1"); self.assertFalse(lim.acquire("1.1.1.1", now=104))  # 窗口上限
+        self.assertTrue(lim.acquire("2.2.2.2", now=104))
+    def test_diagnose(self):
+        from transfercore.core import diagnose_network
+        r = diagnose_network(0, 0, 0)
+        self.assertEqual(len(r["checks"]), 3); self.assertTrue(r["tips"])
