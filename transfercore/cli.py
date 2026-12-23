@@ -12,7 +12,8 @@ from .core import (DISCOVERY_PORT, TRANSFER_PORT, VERSION, WEB_PORT, Discovery,
                    Settings, SpeedMeter, TransferQueue, discover_once,
                    discover_subnet, format_eta,
                    human_size,
-                   local_ip, send_path, send_text)
+                   local_ip, send_path, send_text,
+                   diagnose_network, resolve_host)
 from .qr import qr_ascii
 from .secure import load_or_create_identity, pretty_fingerprint
 
@@ -53,7 +54,7 @@ def main(argv=None) -> int:
                    help="分享链接过期分钟数（0=不过期）")
     p.add_argument("--group", default=None,
                    help="群组码：只发现同组设备")
-    p = sub.add_parser("send", help="发送文件到 IP")
+    p = sub.add_parser("send", help="发送文件到 IP / #短码 / 设备名")
     p.add_argument("host")
     p.add_argument("files", nargs="+")
     p.add_argument("--port", type=int, default=TRANSFER_PORT)
@@ -68,7 +69,7 @@ def main(argv=None) -> int:
                    help="文件夹增量同步（保留结构、只传变化）")
     p.add_argument("--delay", type=float, default=0,
                    help="定时发送：延迟多少秒后开始")
-    p = sub.add_parser("text", help="发送文字到 IP")
+    p = sub.add_parser("text", help="发送文字到 IP / #短码 / 设备名")
     p.add_argument("host")
     p.add_argument("text")
     p.add_argument("--port", type=int, default=TRANSFER_PORT)
@@ -80,6 +81,7 @@ def main(argv=None) -> int:
     p.add_argument("--clear", action="store_true", help="清空历史")
     p.add_argument("--stats", action="store_true", help="历史统计")
     p = sub.add_parser("favorites", help="看收藏的信任设备")
+    sub.add_parser("diagnose", help="网络/防火墙诊断：找不到设备时先跑这个")
     sub.add_parser("gui", help="打开图形界面")
     args = parser.parse_args(argv)
 
@@ -101,9 +103,22 @@ def main(argv=None) -> int:
             return 1
         for d in devices:
             fp = pretty_fingerprint(d.fingerprint) if d.fingerprint else "旧版"
-            print(f"  {d.label}  {d.ip}:{d.port}  指纹 {fp}"
+            print(f"  {d.label}  {d.short_code}  {d.ip}:{d.port}  指纹 {fp}"
                   f"{'  v' + d.version if d.version else ''}")
         return 0
+    if args.cmd == "diagnose":
+        r = diagnose_network()
+        print(f"本机 {r['hostname']}  IP {r['local_ip']}")
+        for ch in r["checks"]:
+            print(f"  {'✅' if ch['ok'] else '❌'} {ch['label']} {ch['port']}：{ch['detail']}")
+        print(f"  {'✅' if r['broadcast_ok'] else '❌'} UDP 广播发送")
+        for tip in r["tips"]: print(f"  💡 {tip}")
+        return 0 if all(ch["ok"] for ch in r["checks"]) else 1
+    if args.cmd in ("send", "text") and not all(ch.isdigit() or ch == "." for ch in args.host.strip()):
+        try:
+            args.host = resolve_host(args.host, discover_once(timeout=4))
+        except ValueError as e:
+            print(e); return 1
     identity = load_or_create_identity()
     nickname = getattr(args, "name", None) or Settings().get("nickname") \
         or socket.gethostname()

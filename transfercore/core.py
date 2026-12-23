@@ -29,7 +29,7 @@ from .secure import (Identity, SecureChannel, avatar_of, fingerprint_of,
                      session_keys, shared_secret)
 
 APP = "puppy-transfer"
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 DISCOVERY_PORT = 53318
 TRANSFER_PORT = 53319
 WEB_PORT = 53320
@@ -51,6 +51,78 @@ def sanitize_filename(name: str) -> str:
     if not name or name in (".", ".."):
         name = "未命名文件"
     return name[:200]
+
+
+_ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07|\x1b[@-Z\\-_]")
+def sanitize_remote_text(text: str, max_len: int = 100000) -> str:
+    """学 LocalSend 1.19：远程文本进终端/界面前过滤 ANSI 转义与控制/双向字符，防终端注入与视觉欺骗。保留换行制表。"""
+    text = _ANSI_RE.sub("", str(text))
+    text = "".join(ch for ch in text if ch in "\n\t" or (ord(ch) >= 32 and ord(ch) != 127 and not (0x202a <= ord(ch) <= 0x202e or 0x2066 <= ord(ch) <= 0x2069)))
+    return text[:max_len]
+
+def device_short_code(fingerprint: str = "", ip: str = "") -> str:
+    """学 LocalSend hashtag code：由指纹（无则 IP）派生稳定 #NNNN 短码，口头报码即可定位设备。"""
+    seed = (fingerprint or ip or "").strip().lower()
+    if not seed: return ""
+    return "#" + f"{int(hashlib.sha256(seed.encode()).hexdigest()[:8], 16) % 10000:04d}"
+
+def resolve_host(host: str, devices) -> str:
+    """host 可为 IP、#短码或设备名（精确/包含）；短码/名字需先发现设备。找不到/多义抛 ValueError。"""
+    h = str(host).strip()
+    if not h.startswith("#") and all(ch.isdigit() or ch == "." for ch in h):
+        return h
+    matches = [d for d in devices if (h.startswith("#") and device_short_code(d.fingerprint, d.ip) == h)
+               or (not h.startswith("#") and (d.name == h or h.lower() in d.name.lower()))]
+    if not matches: raise ValueError(f"没找到设备 {h}：确认对方已打开小狗传文件且同一 Wi-Fi，或改用 IP")
+    ips = {d.ip for d in matches}
+    if len(ips) > 1: raise ValueError(f"{h} 对应多台设备（{', '.join(sorted(ips))}），请改用 IP")
+    return matches[0].ip
+
+class ConnectionLimiter:
+    """学 LocalSend 1.19 限同时入站：每 IP 并发上限 + 窗口内新建连接上限，防资源耗尽。"""
+    def __init__(self, max_concurrent: int = 4, max_per_window: int = 30, window: float = 60.0):
+        self.max_concurrent, self.max_per_window, self.window = max_concurrent, max_per_window, window
+        self._active: dict[str,int] = {}; self._recent: dict[str,list[float]] = {}; self._lock = threading.Lock()
+    def acquire(self, ip: str, now: float | None = None) -> bool:
+        now = time.time() if now is None else now
+        with self._lock:
+            recent = [t for t in self._recent.get(ip, []) if now - t < self.window]
+            if self._active.get(ip, 0) >= self.max_concurrent or len(recent) >= self.max_per_window:
+                self._recent[ip] = recent; return False
+            recent.append(now); self._recent[ip] = recent
+            self._active[ip] = self._active.get(ip, 0) + 1; return True
+    def release(self, ip: str) -> None:
+        with self._lock:
+            if self._active.get(ip, 0) > 0: self._active[ip] -= 1
+
+def diagnose_network(transfer_port: int = TRANSFER_PORT, discovery_port: int = DISCOVERY_PORT,
+                     web_port: int = WEB_PORT) -> dict:
+    """学 LocalSend 1.19 防火墙诊断：本机 IP、三端口可否监听、广播可否发出，给出人话建议。"""
+    checks = []
+    for label, port, proto in (("发现 UDP", discovery_port, "udp"), ("传输 TCP", transfer_port, "tcp"), ("手机网页 TCP", web_port, "tcp")):
+        ok, detail = True, "可监听"
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM if proto=="udp" else socket.SOCK_STREAM)
+        try:
+            if proto=="tcp": s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            s.bind(("", port))
+            if proto=="tcp": s.listen(1)
+        except OSError as e:
+            ok, detail = False, f"监听失败（可能已被本软件另一实例占用或被防火墙/权限拦）：{e}"
+        finally: s.close()
+        checks.append({"label": label, "port": port, "ok": ok, "detail": detail})
+    bcast_ok = True
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        s.sendto(b"puppy-transfer-diagnose", ("255.255.255.255", discovery_port))
+    except OSError: bcast_ok = False
+    finally: s.close()
+    tips = []
+    if not all(x["ok"] for x in checks): tips.append("端口被占多半是已开着一个小狗传文件；否则在系统防火墙放行本软件入站")
+    if not bcast_ok: tips.append("广播发不出：检查 Wi-Fi 是否连上、路由器 AP 隔离是否开启")
+    tips.append("对方找不到你时：同一 Wi-Fi、关 AP 隔离、用 discover --scan 扫子网、或直接用 IP/#短码发送")
+    return {"local_ip": local_ip(), "hostname": socket.gethostname(), "checks": checks,
+            "broadcast_ok": bcast_ok, "tips": tips}
 
 
 def unique_path(directory: Path, name: str) -> Path:
@@ -563,6 +635,10 @@ class Device:
     def label(self) -> str:
         return f"{self.avatar} {self.name}"
 
+    @property
+    def short_code(self) -> str:
+        return device_short_code(self.fingerprint, self.ip)
+
 
 class Discovery:
     """UDP 广播发现：周期广播自己，同时监听别人。"""
@@ -784,6 +860,7 @@ class Receiver:
         self._server: socket.socket | None = None
         self._stop = threading.Event()
         self.texts: list[dict] = []
+        self.limiter = ConnectionLimiter()
 
     @property
     def auto_receive(self) -> bool:
@@ -839,8 +916,16 @@ class Receiver:
                 conn, addr = self._server.accept()
             except (socket.timeout, OSError):
                 continue
-            threading.Thread(target=self._handle, args=(conn, addr),
+            if not self.limiter.acquire(addr[0]):
+                try: _send_json(conn, {"ok": False, "error": "连接太频繁，请稍后再试"})
+                except OSError: pass
+                conn.close(); continue
+            threading.Thread(target=self._handle_limited, args=(conn, addr),
                              daemon=True).start()
+
+    def _handle_limited(self, conn, addr) -> None:
+        try: self._handle(conn, addr)
+        finally: self.limiter.release(addr[0])
 
     def _handshake(self, conn, hello: dict):
         """加密握手：临时密钥前向保密 + 双向身份证明。返回 (通道, 对方信息)。"""
@@ -896,8 +981,8 @@ class Receiver:
                         "fingerprint": "", "avatar": "🐶",
                         "encrypted": False, "verified": False}
             if msg.get("type") == "text":
-                text = str(msg.get("text") or "")[:100000]
-                sender = str(msg.get("from") or peer["name"] or addr[0])
+                text = sanitize_remote_text(str(msg.get("text") or ""))
+                sender = sanitize_remote_text(str(msg.get("from") or peer["name"] or addr[0]), 80)
                 self.texts.append({"text": text, "from": sender,
                                    "fingerprint": peer["fingerprint"],
                                    "encrypted": peer["encrypted"]})
@@ -1513,6 +1598,7 @@ class WebShare:
         self._shared_expiry: dict[str, float] = {}
         self.shared_texts: list[str] = []
         self.texts: list[dict] = []
+        self.limiter = ConnectionLimiter()
         self._server: ThreadingHTTPServer | None = None
 
     def share_file(self, path: Path, ttl_seconds: float = 0) -> str:

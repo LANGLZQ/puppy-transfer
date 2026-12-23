@@ -412,7 +412,7 @@ def run_gui() -> int:
         device_list.delete(*device_list.get_children())
         for d in devices:
             star = "★ " if settings.is_favorite(d.fingerprint) else ""
-            device_list.insert("", END, text=star + d.label,
+            device_list.insert("", END, text=f"{star}{d.label} {d.short_code}",
                                values=(f"{d.ip}:{d.port}",
                                        d.fingerprint[:8]))
         recent_list.delete(0, END)
