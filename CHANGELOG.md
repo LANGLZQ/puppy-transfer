@@ -1,5 +1,13 @@
 # 更新日志
 
+## v1.4.0（2026-12-22）
+调研 LocalSend 1.19/1.19.2、PairDrop 1.11.3、KDE Connect、Quick Share、Snapdrop、Warpinator（见 RESEARCH.md 晚轮追加）后落地：
+- **#短码定位**（学 LocalSend hashtag code）：设备列表/discover 显示稳定 `#NNNN`，`send #1234 文件`、`text 书房电脑 你好` 可用短码/设备名，不必记 IP；多义明确报错
+- **网络/防火墙诊断**（学 LocalSend 1.19 可达性诊断）：`diagnose` 查本机 IP、发现/传输/网页三端口可否监听、广播可否发出，给人话修复建议
+- **入站限流**（学 LocalSend 1.19 限同时入站）：每 IP 并发≤4、60 秒新建≤30，超限明确回绝防资源耗尽
+- **远程文本过滤**（学 LocalSend 1.19 CLI 过滤有害字符）：收到的文字/发送者名剥 ANSI 转义、控制与双向字符，防终端注入/视觉欺骗
+- 测试 42→46 全过；自我使用 diagnose/version 真跑（本环境广播发不出已如实提示）。无广告无会员无捆绑。
+
 ## v1.3.0（2026-12-22）
 宽搜同类（LocalSend/PairDrop/Snapdrop/KDE Connect/Quick Share/
 Send Anywhere/茄子快传/快牙/Warpinator/NitroShare/LANDrop/croc/

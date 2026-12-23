@@ -32,3 +32,7 @@
 ## 明确不做
 
 广告、会员、捆绑、账号体系、云中转存储、资讯推送。公网穿透/中继（croc/Wormhole 式）与局域网定位冲突，暂不做并在 README 写明。
+
+## 2026-12-22 晚轮追加
+搜：LocalSend（1.19.0 2026-11-23、1.19.2：防火墙入站/出站可达性、HTTPS 徽标、接受/拒绝快捷键、hashtag code 回归、限同时入站防资源耗尽、CLI 过滤远程文本有害字符、校验和改可选、收藏指纹校验、JSON 体大小限）、PairDrop 1.11.3（免装网页、配对码、断线重连仍开放需求）、Snapdrop、KDE Connect（剪贴板/通知/遥控）、Quick Share（系统分享菜单）、Warpinator（群组码）、Send Anywhere（链接过期）。抽优点落地：#短码、diagnose 诊断、入站限流、远程文本过滤。未学：公网中继（坚持不经服务器）、校验和可选关（我们保留 SHA-256 必验）。
+来源：linuxconsultant.org / forgepc.co.uk / linuxmind.dev 的 LocalSend 1.19 报道、getgreyspace.com 对比（2026-12-04/10 核官方仓）、relic.space、trendswheel.com。

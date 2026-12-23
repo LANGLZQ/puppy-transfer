@@ -53,6 +53,8 @@ python puppy_transfer.py send 192.168.1.5 文件夹/ --sync --limit-kbps 2048
 python puppy_transfer.py send 192.168.1.5 大文件 --delay 600   # 10 分钟后发
 python puppy_transfer.py history --stats          # 历史统计
 python puppy_transfer.py serve --group 家里 --share-text "会议室密码" --share-ttl-min 30
+python puppy_transfer.py diagnose          # 找不到设备先诊断防火墙/端口
+python puppy_transfer.py send '#1234' 文件.zip   # 用 #短码/设备名发送，不必记 IP
 python puppy_transfer.py version
 ```
 
